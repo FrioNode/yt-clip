@@ -142,6 +142,36 @@ def get_audio_format():
 def get_video_format():
     return settings.get("video_format", "mp4")
 
+# 3GP: for older feature phones. YouTube serves no 3gp streams, so a
+# "3gp" download is really an mp4 download + an ffmpeg conversion.
+# 176x144 H.263 video + AAC audio: plays on old feature phones and on
+# newer phones too. (AMR audio would be the oldest-phone choice, but
+# this machine's ffmpeg has no AMR encoder, only a decoder.)
+GP3_SIZE = "176x144"
+GP3_VIDEO_BITRATE = "128k"
+GP3_AUDIO_BITRATE = "64k"
+
+def convert_to_3gp(src_mp4):
+    """Convert a downloaded mp4 to a .3gp next to it. Returns the 3gp path or None.
+    The mp4 is kept: newer phones play it, and it is the source for any re-convert."""
+    ffmpeg = get_ffmpeg()
+    if not ffmpeg:
+        print("3GP conversion skipped: no ffmpeg found")
+        return None
+    dst = os.path.splitext(src_mp4)[0] + ".3gp"
+    cmd = [ffmpeg, "-y", "-i", src_mp4,
+           "-s", GP3_SIZE, "-c:v", "h263", "-b:v", GP3_VIDEO_BITRATE,
+           "-c:a", "aac", "-b:a", GP3_AUDIO_BITRATE, dst]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        if result.returncode == 0 and os.path.exists(dst):
+            print(f"Converted to 3GP: {dst}")
+            return dst
+        print(f"3GP conversion failed for {src_mp4}: {result.stderr[-500:]}")
+    except Exception as e:
+        print(f"3GP conversion error: {e}")
+    return None
+
 def is_playlist_link(url):
     """Check if URL is a playlist or contains a playlist parameter"""
     playlist_patterns = [
@@ -173,6 +203,7 @@ def download_single(link, download_type):
     
     ytdlp = get_ytdlp()
     ffmpeg = get_ffmpeg()
+    want_3gp = False
 
     if download_type == "audio":
         out = get_audio_dir()
@@ -182,20 +213,33 @@ def download_single(link, download_type):
     else:
         out = get_video_dir()
         fmt = get_video_format()
-        cmd = [ytdlp, "--no-playlist", "-f", f"bestvideo[ext={fmt}]+bestaudio[ext=m4a]/best[ext={fmt}]/best",
-               "--merge-output-format", fmt, "-o", os.path.join(out, "%(title)s.%(ext)s"), link]
+        # 3gp is not a YouTube format: download mp4, then convert below.
+        want_3gp = (fmt == "3gp")
+        dl_fmt = "mp4" if want_3gp else fmt
+        cmd = [ytdlp, "--no-playlist", "-f", f"bestvideo[ext={dl_fmt}]+bestaudio[ext=m4a]/best[ext={dl_fmt}]/best",
+               "--merge-output-format", dl_fmt, "-o", os.path.join(out, "%(title)s.%(ext)s"), link]
 
     if ffmpeg:
         cmd += ["--ffmpeg-location", ffmpeg]
 
     creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     
+    started_at = time.time()
     try:
         process = subprocess.Popen(cmd, creationflags=creationflags)
         active_downloads.append(process)
         process.wait()
         if process in active_downloads:
             active_downloads.remove(process)
+        if download_type == "video" and want_3gp and process.returncode == 0:
+            # Convert the mp4 this download just wrote (newest in the folder).
+            mp4s = [os.path.join(out, f) for f in os.listdir(out)
+                    if f.lower().endswith(".mp4")
+                    and os.path.getmtime(os.path.join(out, f)) >= started_at - 5]
+            if mp4s:
+                convert_to_3gp(max(mp4s, key=os.path.getmtime))
+            else:
+                print("3GP conversion skipped: no mp4 found from this download")
         return True
     except Exception as e:
         print(f"Download error: {e}")
@@ -711,7 +755,7 @@ def open_settings():
     tk.Label(right, text="Video format", **label_cfg).pack(anchor="w")
     vid_fmt_var = tk.StringVar(value=settings["video_format"])
     vid_fmt_menu = ttk.Combobox(right, textvariable=vid_fmt_var, width=10,
-                                 values=["mp4", "mkv", "webm", "avi"],
+                                 values=["mp4", "mkv", "webm", "avi", "3gp"],
                                  state="readonly", font=("Courier New", 9))
     vid_fmt_menu.pack(anchor="w", pady=(2, 0))
 

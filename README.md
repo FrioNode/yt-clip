@@ -41,6 +41,21 @@ relaunching. Tray icon needs the Xfce panel's AppIndicator support
 (`libayatana-appindicator3`, already installed); if the tray ever fails,
 the app still runs — it falls back to a small on-screen indicator window.
 
+## 3GP video type (older feature phones)
+
+Video format in Settings now offers **3gp**. YouTube serves no 3gp
+streams, so picking it downloads the video as mp4 first, then converts
+it automatically with ffmpeg to a `.3gp` next to it: 176x144, H.263
+video, AAC audio. That plays on old feature phones and on newer phones
+too. The mp4 is kept alongside it.
+
+One limit: this machine's ffmpeg has no AMR audio encoder (decoder
+only), so the 3gp uses AAC, not AMR. The very oldest AMR-only phones
+would need a different ffmpeg build.
+
+The one-shot watcher script `/home/frio/3gp-watch.sh` from Dec 6 is
+superseded by this — no need to run it anymore.
+
 ## Windows version
 
 Untouched, still on the Win11 VM at

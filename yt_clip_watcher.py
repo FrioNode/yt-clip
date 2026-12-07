@@ -56,6 +56,7 @@ DEFAULT_SETTINGS = {
     "auto_close_seconds": 30,
     "audio_format": "mp3",
     "video_format": "mp4",
+    "keep_mp4_with_3gp": False,
     "popup_x": None,
     "popup_y": None,
     "warn_playlists": True,
@@ -152,8 +153,9 @@ GP3_VIDEO_BITRATE = "128k"
 GP3_AUDIO_BITRATE = "64k"
 
 def convert_to_3gp(src_mp4):
-    """Convert a downloaded mp4 to a .3gp next to it. Returns the 3gp path or None.
-    The mp4 is kept: newer phones play it, and it is the source for any re-convert."""
+    """Convert a downloaded mp4 to a .3gp, then delete the mp4 (unless the
+    Settings checkbox "Keep the MP4 alongside the 3GP" is on).
+    Returns the 3gp path or None."""
     ffmpeg = get_ffmpeg()
     if not ffmpeg:
         print("3GP conversion skipped: no ffmpeg found")
@@ -166,6 +168,12 @@ def convert_to_3gp(src_mp4):
         result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode == 0 and os.path.exists(dst):
             print(f"Converted to 3GP: {dst}")
+            if not settings.get("keep_mp4_with_3gp", False):
+                try:
+                    os.remove(src_mp4)
+                    print(f"Removed the mp4, 3GP only: {src_mp4}")
+                except Exception as e:
+                    print(f"Could not remove mp4 {src_mp4}: {e}")
             return dst
         print(f"3GP conversion failed for {src_mp4}: {result.stderr[-500:]}")
     except Exception as e:
@@ -767,6 +775,15 @@ def open_settings():
                    variable=warn_playlists_var,
                    font=("Courier New", 9), fg="#ffffff", bg="#181818",
                    selectcolor="#181818").pack(anchor="w", **pad)
+
+    keep_mp4_var = tk.BooleanVar(value=settings.get("keep_mp4_with_3gp", False))
+    tk.Checkbutton(scrollable_frame, text="Keep the MP4 alongside the 3GP",
+                   variable=keep_mp4_var,
+                   font=("Courier New", 9), fg="#ffffff", bg="#181818",
+                   selectcolor="#181818").pack(anchor="w", **pad)
+    tk.Label(scrollable_frame, text="Off (default): a 3GP download deletes the mp4 after converting,\nso only the 3GP stays on disk.",
+             font=("Courier New", 7), fg="#888888", bg="#181818",
+             justify="left").pack(anchor="w", **pad, pady=(0, 10))
     
     info_text = "⚠️ When enabled, playlist links will show a warning\n"
     info_text += "   and require confirmation before downloading\n"
@@ -790,6 +807,7 @@ def open_settings():
         settings["audio_format"]       = fmt_var.get()
         settings["video_format"]       = vid_fmt_var.get()
         settings["warn_playlists"]     = warn_playlists_var.get()
+        settings["keep_mp4_with_3gp"]  = keep_mp4_var.get()
         save_settings(settings)
         on_close()
 

@@ -56,6 +56,7 @@ DEFAULT_SETTINGS = {
     "auto_close_seconds": 30,
     "audio_format": "mp3",
     "video_format": "mp4",
+    "video_quality": "720p",
     "keep_mp4_with_3gp": False,
     "popup_x": None,
     "popup_y": None,
@@ -143,6 +144,15 @@ def get_audio_format():
 def get_video_format():
     return settings.get("video_format", "mp4")
 
+def get_video_height():
+    """Max video height for downloads, from the Settings quality choice.
+    720p by default: the old uncapped 'best' pick grabbed 1080p and
+    doubled mixtape sizes (2 GB / 3.2 GB). None means Best (no cap)."""
+    q = settings.get("video_quality", "720p")
+    if q == "Best":
+        return None
+    return {"360p": 360, "480p": 480, "720p": 720, "1080p": 1080}.get(q, 720)
+
 # 3GP: for older feature phones. YouTube serves no 3gp streams, so a
 # "3gp" download is really an mp4 download + an ffmpeg conversion.
 # 176x144 H.263 video + AAC audio: plays on old feature phones and on
@@ -224,7 +234,17 @@ def download_single(link, download_type):
         # 3gp is not a YouTube format: download mp4, then convert below.
         want_3gp = (fmt == "3gp")
         dl_fmt = "mp4" if want_3gp else fmt
-        cmd = [ytdlp, "--no-playlist", "-f", f"bestvideo[ext={dl_fmt}]+bestaudio[ext=m4a]/best[ext={dl_fmt}]/best",
+        h = get_video_height()
+        # Prefer H.264 (avc1): the codec non-smart TVs play. Fall back to any
+        # codec at the same height cap when a video has no H.264 stream.
+        if h:
+            fmt_spec = (f"bestvideo[vcodec^=avc1][height<={h}]+bestaudio[ext=m4a]"
+                        f"/bestvideo[height<={h}]+bestaudio[ext=m4a]"
+                        f"/best[height<={h}]")
+        else:
+            fmt_spec = ("bestvideo[vcodec^=avc1]+bestaudio[ext=m4a]"
+                        "/bestvideo+bestaudio[ext=m4a]/best")
+        cmd = [ytdlp, "--no-playlist", "-f", fmt_spec,
                "--merge-output-format", dl_fmt, "-o", os.path.join(out, "%(title)s.%(ext)s"), link]
 
     if ffmpeg:
@@ -766,6 +786,12 @@ def open_settings():
                                  values=["mp4", "mkv", "webm", "avi", "3gp"],
                                  state="readonly", font=("Courier New", 9))
     vid_fmt_menu.pack(anchor="w", pady=(2, 0))
+    tk.Label(right, text="Video quality", **label_cfg).pack(anchor="w", pady=(6, 0))
+    quality_var = tk.StringVar(value=settings.get("video_quality", "720p"))
+    quality_menu = ttk.Combobox(right, textvariable=quality_var, width=10,
+                                values=["720p", "480p", "360p", "1080p", "Best"],
+                                state="readonly", font=("Courier New", 9))
+    quality_menu.pack(anchor="w", pady=(2, 0))
 
     # Playlist protection
     tk.Label(scrollable_frame, text="Playlist Protection", **section_cfg).pack(anchor="w", **pad, pady=(10, 5))
@@ -806,6 +832,7 @@ def open_settings():
         settings["auto_close_seconds"] = delay
         settings["audio_format"]       = fmt_var.get()
         settings["video_format"]       = vid_fmt_var.get()
+        settings["video_quality"]      = quality_var.get()
         settings["warn_playlists"]     = warn_playlists_var.get()
         settings["keep_mp4_with_3gp"]  = keep_mp4_var.get()
         save_settings(settings)

@@ -24,6 +24,7 @@ import os
 import json
 import threading
 import re
+import tempfile
 
 # pystray / PIL (for tray icon)
 try:
@@ -90,6 +91,7 @@ link_queue = []
 popup_open = False
 active_downloads = []
 download_cancel = False
+convert_lock = threading.Lock()  # one 3GP conversion at a time
 settings_window_open = False
 root = None  # Will be initialized later
 
@@ -162,22 +164,56 @@ GP3_SIZE = "176x144"
 GP3_VIDEO_BITRATE = "128k"
 GP3_AUDIO_BITRATE = "64k"
 
+# yt-dlp intermediate stream files, e.g. "title.f298.mp4" (video-only,
+# pre-merge). Never convert these: they have no audio and the merged
+# mp4 is the real download. Converting them was the 2026-12-17 bug:
+# junk .f298.3gp files, real mp4s never converted or deleted.
+INTERMEDIATE_RE = re.compile(r"\.f\d+\.mp4$", re.IGNORECASE)
+
+def _duration_seconds(path):
+    """Media duration via ffprobe, or None if ffprobe is unavailable."""
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        return None
+    try:
+        r = subprocess.run(
+            [ffprobe, "-v", "error", "-show_entries", "format=duration",
+             "-of", "csv=p=0", path],
+            capture_output=True, text=True, timeout=60)
+        return float(r.stdout.strip())
+    except Exception:
+        return None
+
 def convert_to_3gp(src_mp4):
     """Convert a downloaded mp4 to a .3gp, then delete the mp4 (unless the
     Settings checkbox "Keep the MP4 alongside the 3GP" is on).
-    Returns the 3gp path or None."""
+    Returns the 3gp path or None. One conversion at a time: parallel
+    ffmpeg runs on this 4-thread CPU starve everything else."""
+    if INTERMEDIATE_RE.search(src_mp4):
+        print(f"3GP conversion skipped, intermediate stream file: {src_mp4}")
+        return None
+    with convert_lock:
+        return _convert_to_3gp_locked(src_mp4)
+
+def _convert_to_3gp_locked(src_mp4):
     ffmpeg = get_ffmpeg()
     if not ffmpeg:
         print("3GP conversion skipped: no ffmpeg found")
         return None
     dst = os.path.splitext(src_mp4)[0] + ".3gp"
-    cmd = [ffmpeg, "-y", "-i", src_mp4,
+    cmd = [ffmpeg, "-y", "-i", src_mp4, "-threads", "2",
            "-s", GP3_SIZE, "-c:v", "h263", "-b:v", GP3_VIDEO_BITRATE,
            "-c:a", "aac", "-b:a", GP3_AUDIO_BITRATE, dst]
     try:
         result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode == 0 and os.path.exists(dst):
             print(f"Converted to 3GP: {dst}")
+            d_src = _duration_seconds(src_mp4)
+            d_dst = _duration_seconds(dst)
+            if (d_src and d_dst and abs(d_dst - d_src) / d_src >= 0.05):
+                print(f"3GP duration mismatch (mp4 {d_src:.0f}s, "
+                      f"3gp {d_dst:.0f}s); keeping the mp4")
+                return dst
             if not settings.get("keep_mp4_with_3gp", False):
                 try:
                     os.remove(src_mp4)
@@ -186,6 +222,13 @@ def convert_to_3gp(src_mp4):
                     print(f"Could not remove mp4 {src_mp4}: {e}")
             return dst
         print(f"3GP conversion failed for {src_mp4}: {result.stderr[-500:]}")
+        # Never leave a partial .3gp behind: it looks like a finished
+        # conversion and blocks nothing but trust.
+        try:
+            if os.path.exists(dst):
+                os.remove(dst)
+        except Exception:
+            pass
     except Exception as e:
         print(f"3GP conversion error: {e}")
     return None
@@ -222,6 +265,8 @@ def download_single(link, download_type):
     ytdlp = get_ytdlp()
     ffmpeg = get_ffmpeg()
     want_3gp = False
+    out_file_list = None
+    existing_mp4s = set()
 
     if download_type == "audio":
         out = get_audio_dir()
@@ -246,9 +291,22 @@ def download_single(link, download_type):
                         "/bestvideo+bestaudio[ext=m4a]/best")
         cmd = [ytdlp, "--no-playlist", "-f", fmt_spec,
                "--merge-output-format", dl_fmt, "-o", os.path.join(out, "%(title)s.%(ext)s"), link]
+        # Snapshot for the fallback path below: which mp4s already exist.
+        existing_mp4s = {f for f in os.listdir(out)
+                         if f.lower().endswith(".mp4")}
 
     if ffmpeg:
         cmd += ["--ffmpeg-location", ffmpeg]
+
+    if download_type == "video" and want_3gp:
+        # Ask yt-dlp to record the exact final filepath. Guessing "newest
+        # mp4 in the folder" converts the wrong file whenever downloads
+        # run in parallel (2026-12-17: .f298 intermediates converted,
+        # real episodes skipped, mp4s never deleted).
+        fd, out_file_list = tempfile.mkstemp(prefix="ytclip-out-",
+                                             suffix=".txt")
+        os.close(fd)
+        cmd += ["--print-to-file", "after_move:filepath", out_file_list]
 
     creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     
@@ -260,14 +318,35 @@ def download_single(link, download_type):
         if process in active_downloads:
             active_downloads.remove(process)
         if download_type == "video" and want_3gp and process.returncode == 0:
-            # Convert the mp4 this download just wrote (newest in the folder).
-            mp4s = [os.path.join(out, f) for f in os.listdir(out)
-                    if f.lower().endswith(".mp4")
-                    and os.path.getmtime(os.path.join(out, f)) >= started_at - 5]
-            if mp4s:
-                convert_to_3gp(max(mp4s, key=os.path.getmtime))
+            # Convert the exact file this download wrote, per yt-dlp.
+            target = None
+            if out_file_list and os.path.exists(out_file_list):
+                with open(out_file_list, "r", encoding="utf-8",
+                          errors="replace") as f:
+                    for line in f:
+                        cand = line.strip()
+                        if (cand.lower().endswith(".mp4")
+                                and not INTERMEDIATE_RE.search(cand)
+                                and os.path.exists(cand)):
+                            target = cand
+            if target is None:
+                # Fallback: mp4s that appeared during this download,
+                # intermediates excluded, newest first.
+                fresh = [os.path.join(out, f) for f in os.listdir(out)
+                         if f.lower().endswith(".mp4")
+                         and f not in existing_mp4s
+                         and not INTERMEDIATE_RE.search(f)]
+                if fresh:
+                    target = max(fresh, key=os.path.getmtime)
+            if target:
+                convert_to_3gp(target)
             else:
                 print("3GP conversion skipped: no mp4 found from this download")
+        if out_file_list:
+            try:
+                os.remove(out_file_list)
+            except Exception:
+                pass
         return True
     except Exception as e:
         print(f"Download error: {e}")

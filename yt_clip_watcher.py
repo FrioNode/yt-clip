@@ -25,6 +25,7 @@ import json
 import threading
 import re
 import tempfile
+import glob
 from queue import Queue, Empty
 
 # pystray / PIL (for tray icon)
@@ -146,6 +147,17 @@ def get_ytdlp():
     if os.path.exists(local):
         return local
     return configured
+
+def get_node():
+    """Node binary for yt-dlp's JS challenge solver, or None.
+    Without a JS runtime YouTube extraction degrades and downloads
+    die with HTTP 403 (2026-12-18: several per batch)."""
+    found = shutil.which("node")
+    if found:
+        return found
+    candidates = sorted(glob.glob(os.path.join(
+        os.path.expanduser("~"), ".local", "node-*", "bin", "node")))
+    return candidates[-1] if candidates else None
 
 def get_ffmpeg():
     """Path to a bundled ffmpeg, else the system one, else None (yt-dlp uses PATH)."""
@@ -337,6 +349,11 @@ def download_single(link, download_type):
     if ffmpeg:
         cmd += ["--ffmpeg-location", ffmpeg]
 
+    node = get_node()
+    if node:
+        cmd += ["--js-runtimes", f"node:{node}",
+                "--remote-components", "ejs:github"]
+
     if download_type == "video" and want_3gp:
         # Ask yt-dlp to record the exact final filepath. Guessing "newest
         # mp4 in the folder" converts the wrong file whenever downloads
@@ -416,16 +433,17 @@ def _download_worker():
             with job_stats_lock:
                 job_stats["done"] += 1
             print(f"Done: {link}")
-        elif result == "retry" and attempt < 1:
-            print(f"Retrying once in 20s: {link}")
+        elif result == "retry" and attempt < 2:
+            delay = 20 if attempt == 0 else 60
+            print(f"Retrying in {delay}s (attempt {attempt + 2}/3): {link}")
             # Count it as queued now, so the queue never looks empty
             # during the wait. Bind values as defaults: a bare closure
             # would read whatever job this worker runs next.
             with job_stats_lock:
                 job_stats["queued"] += 1
             def _requeue(link=link, download_type=download_type,
-                         attempt=attempt):
-                time.sleep(20)
+                         attempt=attempt, delay=delay):
+                time.sleep(delay)
                 download_queue.put((link, download_type, attempt + 1))
             Thread(target=_requeue, daemon=True).start()
         else:

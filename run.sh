@@ -20,4 +20,4 @@ if [ -z "$DISPLAY" ] || [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
     done
 fi
 cd "$(dirname "$0")" || exit 1
-exec python3 yt_clip_watcher.py "$@"
+exec python3 -u yt_clip_watcher.py "$@"

@@ -139,6 +139,12 @@ def get_ytdlp():
     found = shutil.which("yt-dlp")
     if found:
         return found
+    # Launched over SSH / from a bare session, PATH may lack ~/.local/bin
+    # where yt-dlp lives; every download then fails "not found"
+    # (2026-12-18, whole queue lost). Check the known location directly.
+    local = os.path.join(os.path.expanduser("~"), ".local", "bin", "yt-dlp")
+    if os.path.exists(local):
+        return local
     return configured
 
 def get_ffmpeg():

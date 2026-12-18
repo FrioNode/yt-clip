@@ -25,6 +25,7 @@ import json
 import threading
 import re
 import tempfile
+from queue import Queue, Empty
 
 # pystray / PIL (for tray icon)
 try:
@@ -92,6 +93,26 @@ popup_open = False
 active_downloads = []
 download_cancel = False
 convert_lock = threading.Lock()  # one 3GP conversion at a time
+
+# Approved downloads queue here and run a few at a time. Before this,
+# every approval spawned its own thread: copy 10 links and 10 yt-dlp
+# runs fought over bandwidth/CPU, most failed silently (return code
+# was never checked), and nothing told the user (2026-12-18).
+MAX_PARALLEL_DOWNLOADS = 2
+download_queue = Queue()
+_workers_started = False
+_workers_lock = threading.Lock()
+job_stats = {"queued": 0, "active": 0, "done": 0, "failed": 0}
+job_stats_lock = threading.Lock()
+
+def _notify(title, body):
+    ns = shutil.which("notify-send")
+    if ns:
+        try:
+            subprocess.run([ns, "-a", "ytclip", title, body],
+                           capture_output=True, timeout=10)
+        except Exception:
+            pass
 settings_window_open = False
 root = None  # Will be initialized later
 
@@ -247,9 +268,17 @@ def is_playlist_link(url):
     return False
 
 def cancel_all_downloads():
-    """Cancel active downloads"""
+    """Stop active downloads AND drop everything still queued."""
     global download_cancel, active_downloads
     download_cancel = True
+    dropped = 0
+    while True:
+        try:
+            download_queue.get_nowait()
+            download_queue.task_done()
+            dropped += 1
+        except Empty:
+            break
     for process in active_downloads:
         try:
             process.terminate()
@@ -257,6 +286,10 @@ def cancel_all_downloads():
             pass
     active_downloads.clear()
     download_cancel = False
+    if dropped:
+        print(f"Stopped: dropped {dropped} queued download(s)")
+        _notify("ytclip downloads stopped",
+                f"Dropped {dropped} queued download(s).")
 
 def download_single(link, download_type):
     """Download a single video/audio with playlist protection"""
@@ -339,24 +372,95 @@ def download_single(link, download_type):
                 if fresh:
                     target = max(fresh, key=os.path.getmtime)
             if target:
-                convert_to_3gp(target)
+                if convert_to_3gp(target) is None:
+                    print(f"3GP conversion failed, mp4 kept: {target}")
+                    return "fail"
             else:
                 print("3GP conversion skipped: no mp4 found from this download")
+                return "fail"
         if out_file_list:
             try:
                 os.remove(out_file_list)
             except Exception:
                 pass
-        return True
+        if process.returncode != 0:
+            print(f"yt-dlp failed (exit {process.returncode}): {link}")
+            return "retry"
+        return "ok"
     except Exception as e:
         print(f"Download error: {e}")
-        return False
+        return "retry"
+
+def _download_worker():
+    while True:
+        link, download_type, attempt = download_queue.get()
+        with job_stats_lock:
+            job_stats["queued"] -= 1
+            job_stats["active"] += 1
+            active, queued = job_stats["active"], job_stats["queued"]
+        print(f"Downloading ({active} active, {queued} queued): {link}")
+        try:
+            result = download_single(link, download_type)
+        except Exception as e:
+            print(f"Download worker error: {e}")
+            result = "retry"
+        with job_stats_lock:
+            job_stats["active"] -= 1
+        if result == "ok":
+            with job_stats_lock:
+                job_stats["done"] += 1
+            print(f"Done: {link}")
+        elif result == "retry" and attempt < 1:
+            print(f"Retrying once in 20s: {link}")
+            # Count it as queued now, so the queue never looks empty
+            # during the wait. Bind values as defaults: a bare closure
+            # would read whatever job this worker runs next.
+            with job_stats_lock:
+                job_stats["queued"] += 1
+            def _requeue(link=link, download_type=download_type,
+                         attempt=attempt):
+                time.sleep(20)
+                download_queue.put((link, download_type, attempt + 1))
+            Thread(target=_requeue, daemon=True).start()
+        else:
+            with job_stats_lock:
+                job_stats["failed"] += 1
+            print(f"FAILED: {link}")
+            _notify("ytclip download failed", link)
+        download_queue.task_done()
+        with job_stats_lock:
+            idle = job_stats["active"] == 0 and job_stats["queued"] == 0
+            done, failed = job_stats["done"], job_stats["failed"]
+            if idle and (done or failed):
+                job_stats["done"] = 0
+                job_stats["failed"] = 0
+        if idle and (done or failed):
+            msg = f"{done} done" + (f", {failed} failed" if failed else "")
+            print(f"Queue empty: {msg}")
+            _notify("ytclip queue empty", msg)
+
+def _ensure_workers():
+    global _workers_started
+    with _workers_lock:
+        if _workers_started:
+            return
+        _workers_started = True
+        for _ in range(MAX_PARALLEL_DOWNLOADS):
+            Thread(target=_download_worker, daemon=True).start()
+
+def _enqueue_download(link, download_type):
+    _ensure_workers()
+    with job_stats_lock:
+        job_stats["queued"] += 1
+        position = job_stats["queued"] + job_stats["active"]
+    download_queue.put((link, download_type, 0))
+    print(f"Queued #{position}: {link}")
 
 def download_audio(link):
-    Thread(target=download_single, args=(link, "audio"), daemon=True).start()
+    _enqueue_download(link, "audio")
 
 def download_video(link):
-    Thread(target=download_single, args=(link, "video"), daemon=True).start()
+    _enqueue_download(link, "video")
 
 def process_queue():
     global popup_open
@@ -523,7 +627,9 @@ def show_playlist_warning(link):
             show_popup(link, force_single=True)
     
     def cancel():
+        global popup_open
         warn_win.destroy()
+        popup_open = False
         process_queue()
     
     tk.Button(btn_frame, text="📹 Download First Item Only", 

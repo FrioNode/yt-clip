@@ -104,6 +104,33 @@ download_queue = Queue()
 _workers_started = False
 _workers_lock = threading.Lock()
 job_stats = {"queued": 0, "active": 0, "done": 0, "failed": 0}
+
+# Failures no retry can fix: the link needs a signed-in session (bot wall,
+# age gate, members-only) or is gone/private. Retrying these three times
+# just wastes minutes and bandwidth (2026-12-23: 9JqtHKqBRHY bot-walled).
+# Matched against yt-dlp stderr, lowercased. First hit wins; the label is
+# what the notification says.
+PERMANENT_FAILURES = [
+    ("sign in to confirm", "needs sign-in"),
+    ("not a bot", "needs sign-in"),
+    ("confirm your age", "age-restricted, needs sign-in"),
+    ("age-restricted", "age-restricted, needs sign-in"),
+    ("join this channel", "members-only"),
+    ("members-only", "members-only"),
+    ("private video", "private video"),
+    ("video unavailable", "video unavailable"),
+    ("removed by the uploader", "removed by uploader"),
+    ("account associated with this video has been terminated", "channel terminated"),
+    ("blocked it in your country", "blocked in this country"),
+    ("not available in your country", "blocked in this country"),
+]
+
+def _permanent_reason(stderr_text):
+    low = (stderr_text or "").lower()
+    for needle, label in PERMANENT_FAILURES:
+        if needle in low:
+            return label
+    return None
 job_stats_lock = threading.Lock()
 
 def _notify(title, body):
@@ -368,9 +395,13 @@ def download_single(link, download_type):
     
     started_at = time.time()
     try:
-        process = subprocess.Popen(cmd, creationflags=creationflags)
+        process = subprocess.Popen(cmd, creationflags=creationflags,
+                                   stderr=subprocess.PIPE, text=True,
+                                   errors="replace")
         active_downloads.append(process)
-        process.wait()
+        _, stderr_text = process.communicate()
+        if stderr_text:
+            print(stderr_text, end="" if stderr_text.endswith("\n") else "\n")
         if process in active_downloads:
             active_downloads.remove(process)
         if download_type == "video" and want_3gp and process.returncode == 0:
@@ -407,6 +438,10 @@ def download_single(link, download_type):
             except Exception:
                 pass
         if process.returncode != 0:
+            reason = _permanent_reason(stderr_text)
+            if reason:
+                print(f"DROPPED ({reason}, no retry): {link}")
+                return f"drop:{reason}"
             print(f"yt-dlp failed (exit {process.returncode}): {link}")
             return "retry"
         return "ok"
@@ -433,6 +468,12 @@ def _download_worker():
             with job_stats_lock:
                 job_stats["done"] += 1
             print(f"Done: {link}")
+        elif result.startswith("drop:"):
+            reason = result[5:]
+            with job_stats_lock:
+                job_stats["failed"] += 1
+            print(f"DROPPED: {link} ({reason})")
+            _notify(f"ytclip dropped: {reason}", link)
         elif result == "retry" and attempt < 2:
             delay = 20 if attempt == 0 else 60
             print(f"Retrying in {delay}s (attempt {attempt + 2}/3): {link}")

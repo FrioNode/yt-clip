@@ -1,23 +1,36 @@
 #!/bin/sh
-# Launch YT Clip Watcher on Linux.
-# Run from the desktop launcher, or from a terminal:
-#   ~/x/yt-clip-watcher/run.sh
-# If DISPLAY / DBUS aren't set (e.g. launched over plain SSH), try to pick
-# them up from the running Xfce session so the GUI and tray can start.
-if [ -z "$DISPLAY" ] || [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
-    for pid in $(pgrep -u "$USER" xfce4-session 2>/dev/null); do
-        env_file="/proc/$pid/environ"
-        [ -r "$env_file" ] || continue
-        if [ -z "$DISPLAY" ]; then
-            DISPLAY=$(tr '\0' '\n' < "$env_file" | grep '^DISPLAY=' | cut -d= -f2-)
-            export DISPLAY
-        fi
-        if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
-            DBUS_SESSION_BUS_ADDRESS=$(tr '\0' '\n' < "$env_file" | grep '^DBUS_SESSION_BUS_ADDRESS=' | cut -d= -f2-)
-            export DBUS_SESSION_BUS_ADDRESS
-        fi
-        [ -n "$DISPLAY" ] && [ -n "$DBUS_SESSION_BUS_ADDRESS" ] && break
-    done
-fi
+# Launch YT Clip Watcher on the console display (:0), always.
+# Manual-start only (Benson, 2026-12-23): no autostart.
+# Repairs 2026-12-25: launcher died silently (Gtk theme assertion abort,
+# no log, duplicate instances). Now: session env taken from xfce4-session,
+# single-instance guard, retry on early crash, log kept.
+export DISPLAY=:0
+export XAUTHORITY="$HOME/.Xauthority"
+for pid in $(pgrep -u "$USER" xfce4-session 2>/dev/null); do
+    env_file="/proc/$pid/environ"
+    [ -r "$env_file" ] || continue
+    DBUS_SESSION_BUS_ADDRESS=$(tr '\0' '\n' < "$env_file" | grep '^DBUS_SESSION_BUS_ADDRESS=' | cut -d= -f2-)
+    [ -n "$DBUS_SESSION_BUS_ADDRESS" ] && break
+done
+export DBUS_SESSION_BUS_ADDRESS
 cd "$(dirname "$0")" || exit 1
-exec python3 -u yt_clip_watcher.py "$@"
+# Single instance: a second launch does nothing.
+if pgrep -u "$USER" -f "python3 -u yt_clip_watcher.py" >/dev/null 2>&1; then
+    exit 0
+fi
+mkdir -p "$HOME/.cache"
+attempt=0
+while [ $attempt -lt 3 ]; do
+    attempt=$((attempt + 1))
+    start=$(date +%s)
+    python3 -u yt_clip_watcher.py "$@" >>"$HOME/.cache/ytclip.log" 2>&1
+    code=$?
+    ran=$(( $(date +%s) - start ))
+    # Clean quit, or ran long enough that a crash is a real exit: stop.
+    if [ $code -eq 0 ] || [ $ran -ge 10 ]; then
+        exit $code
+    fi
+    echo "ytclip: early crash (exit $code after ${ran}s), retry $attempt" >>"$HOME/.cache/ytclip.log"
+    sleep 2
+done
+exit $code

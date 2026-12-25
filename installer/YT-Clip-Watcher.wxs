@@ -3,7 +3,7 @@
   <Package Name="YTClipWatcher" Manufacturer="Benson"
            Version="1.1.1" UpgradeCode="8F3A2C41-6B7D-4E9A-9C1F-2D5E7A0B4C6D"
            Scope="perMachine">
-    <Icon Id="AppIcon" SourceFile="assets\icon.ico" />
+    <Icon Id="AppIcon" SourceFile="..\assets\icon.ico" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of YT Clip Watcher is already installed." />
     <MediaTemplate EmbedCab="yes" />
@@ -22,7 +22,7 @@
       </Directory>
     </StandardDirectory>
     <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
-      <Files Include="dist\YT-Clip-Watcher\**" />
+      <Files Include="..\dist\YT-Clip-Watcher\**" />
     </ComponentGroup>
     <Feature Id="Main" Title="YTClipWatcher" Level="1">
       <ComponentGroupRef Id="AppFiles" />

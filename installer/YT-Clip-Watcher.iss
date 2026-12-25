@@ -1,7 +1,7 @@
 ; YT Clip Watcher installer (Inno Setup 6)
 ; Build from repo root after PyInstaller:
 ;   ISCC installer\YT-Clip-Watcher.iss
-#define MyAppName "YT Clip Watcher"
+#define MyAppName "YTClipWatcher"
 #define MyAppVersion "1.1"
 #define MyAppExeName "YT-Clip-Watcher.exe"
 

@@ -11,22 +11,24 @@ Playlist links warn first. Manual-start only — no autostart.
 
 ## Install — Windows
 
-**Installer (recommended):** run `YT-Clip-Watcher-Setup.exe` or
-`YT-Clip-Watcher.msi`. It installs to `C:\Program Files\YT Clip Watcher`
-with a Start Menu shortcut and an uninstaller. yt-dlp and ffmpeg are
-bundled — nothing else to install. Launch it from the Start Menu, then
-copy a YouTube link.
+**Main method — download from Releases:** grab `YT-Clip-Watcher.msi`
+or `YT-Clip-Watcher-Setup.exe` from the
+[Releases page](https://github.com/FrioNode/yt-clip/releases) and run it.
+It installs to `C:\Program Files\YTClipWatcher` with a Start Menu
+shortcut and an uninstaller. yt-dlp and ffmpeg are bundled — nothing
+else to install. Launch it from the Start Menu, then copy a YouTube link.
 
-**From source:** install Python 3.12+ and yt-dlp + ffmpeg on PATH, then:
+**Alternative — from source:** install Python 3.12+ and yt-dlp + ffmpeg
+on PATH, then:
 
 ```bat
 pip install pyperclip pillow pystray
 run.bat
 ```
 
-Settings: `%APPDATA%\YT Clip Watcher\settings.json`
-Downloads default to `Music\YT Clip Watcher\Audio` and
-`Videos\YT Clip Watcher\Video` in your user folder.
+Settings: `%APPDATA%\YTClipWatcher\settings.json`
+Downloads default to `Music\YTClipWatcher\Audio` and
+`Videos\YTClipWatcher\Video` in your user folder.
 
 ## Install — Linux
 
@@ -46,8 +48,8 @@ display, guards against duplicate instances, retries early crashes,
 and logs to `~/.cache/ytclip.log`.
 
 Settings: `~/.config/yt-clip-watcher/settings.json`
-Downloads default to `~/Music/YT Clip Watcher/Audio/` and
-`~/Videos/YT Clip Watcher/Video/`.
+Downloads default to `~/Music/YTClipWatcher/Audio/` and
+`~/Videos/YTClipWatcher/Video/`.
 
 ## 3GP video type (older feature phones)
 
@@ -56,7 +58,7 @@ so it downloads mp4 first, then converts with ffmpeg to `.3gp`
 (176x144, H.263 video, AAC audio). The mp4 is deleted after conversion
 unless "Keep the MP4 alongside the 3GP" is ticked in Settings.
 
-## Building the Windows installers
+## Building the Windows installers (alternative method)
 
 On Windows with Python 3.12, PyInstaller, Inno Setup 6 and WiX:
 

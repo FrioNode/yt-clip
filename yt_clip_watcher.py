@@ -3,10 +3,10 @@
 # cross platform youtube downloader: just copy the link and wait
 # ============================================
 # Windows and Linux, one file.
-#   - settings: %APPDATA%\YT Clip Watcher\settings.json on Windows,
+#   - settings: %APPDATA%\YTClipWatcher\settings.json on Windows,
 #     ~/.config/yt-clip-watcher/settings.json on Linux
-#   - downloads default to ~/Music/YT Clip Watcher/Audio and
-#     ~/Videos/YT Clip Watcher/Video
+#   - downloads default to ~/Music/YTClipWatcher/Audio and
+#     ~/Videos/YTClipWatcher/Video
 #   - Windows installer bundles yt-dlp.exe + ffmpeg.exe next to the exe
 #     (resolved via sys._MEIPASS when frozen); Linux uses system yt-dlp
 #     (~/.local/bin/yt-dlp) and ffmpeg
@@ -53,7 +53,7 @@ else:
     _bundle_dir = BASE_DIR
 if IS_WINDOWS:
     _config_dir = os.path.join(
-        os.environ.get("APPDATA") or os.path.expanduser("~"), "YT Clip Watcher")
+        os.environ.get("APPDATA") or os.path.expanduser("~"), "YTClipWatcher")
 else:
     _config_dir = os.environ.get("XDG_CONFIG_HOME") or os.path.join(
         os.path.expanduser("~"), ".config")
@@ -61,8 +61,8 @@ else:
 os.makedirs(_config_dir, exist_ok=True)
 SETTINGS_FILE = os.path.join(_config_dir, "settings.json")
 _home = os.path.expanduser("~")
-_audio_default = os.path.join(_home, "Music", "YT Clip Watcher", "Audio")
-_video_default = os.path.join(_home, "Videos", "YT Clip Watcher", "Video")
+_audio_default = os.path.join(_home, "Music", "YTClipWatcher", "Audio")
+_video_default = os.path.join(_home, "Videos", "YTClipWatcher", "Video")
 
 DEFAULT_SETTINGS = {
     "audio_dir": _audio_default,
@@ -1163,7 +1163,7 @@ def run_tray():
     )
     global _tray_icon
     icon = pystray.Icon("yt_clip_watcher", make_tray_image(),
-                        "YT Clip Watcher", menu)
+                        "YTClipWatcher", menu)
     _tray_icon = icon
     icon.run()
 

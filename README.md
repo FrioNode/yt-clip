@@ -69,6 +69,8 @@ On Windows with Python 3.12, PyInstaller, Inno Setup 6 and WiX:
 ```bat
 pip install pyinstaller pyperclip pillow pystray
 pyinstaller --onedir --noconsole --noconfirm --name YT-Clip-Watcher ^
+    --icon assets\icon.ico ^
+    --add-data assets\icon.png;assets --add-data assets\icon.ico;assets ^
     --add-binary yt-dlp.exe;. --add-binary ffmpeg.exe;. yt_clip_watcher.py
 ISCC installer\YT-Clip-Watcher.iss
 wix build installer\YT-Clip-Watcher.wxs -o YT-Clip-Watcher.msi

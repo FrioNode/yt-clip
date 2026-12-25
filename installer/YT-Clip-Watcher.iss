@@ -2,7 +2,7 @@
 ; Build from repo root after PyInstaller:
 ;   ISCC installer\YT-Clip-Watcher.iss
 #define MyAppName "YTClipWatcher"
-#define MyAppVersion "1.1"
+#define MyAppVersion "1.1.1"
 #define MyAppExeName "YT-Clip-Watcher.exe"
 
 [Setup]
@@ -16,15 +16,17 @@ Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64compatible
-UninstallDisplayIcon={app}\{#MyAppExeName}
+SetupIconFile=..\assets\icon.ico
+UninstallDisplayIcon={app}\icon.ico
 WizardStyle=modern
 
 [Files]
+Source: "..\assets\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\YT-Clip-Watcher\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{commondesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\icon.ico"
+Name: "{commondesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\icon.ico"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked

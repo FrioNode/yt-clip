@@ -31,6 +31,8 @@ import tempfile
 import glob
 from queue import Queue, Empty
 
+UI_FONT = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
+
 # pystray / PIL (for tray icon)
 try:
     import pystray
@@ -182,6 +184,30 @@ def _bundled(name):
             if os.path.exists(p):
                 return p
     return None
+
+def _asset_path(name):
+    """Path to a shipped asset (icon), frozen or from source, or None."""
+    for d in (_bundle_dir, BASE_DIR):
+        for sub in ("assets", os.path.join("_internal", "assets"), ""):
+            p = os.path.join(d, sub, name) if sub else os.path.join(d, name)
+            if os.path.exists(p):
+                return p
+    return None
+
+def _apply_window_icon(win):
+    """Set the app icon on a window; silently keep the default if absent."""
+    try:
+        ico = _asset_path("icon.ico")
+        if IS_WINDOWS and ico:
+            win.iconbitmap(ico)
+            return
+        png = _asset_path("icon.png")
+        if png:
+            photo = tk.PhotoImage(file=png)
+            win._icon_photo = photo  # keep a reference or Tk drops it
+            win.iconphoto(True, photo)
+    except Exception:
+        pass
 
 def get_ytdlp():
     # A path the user picked in Settings wins if it exists.
@@ -602,14 +628,14 @@ def show_floating_button():
     btn_frame.pack(expand=True, fill="both")
     
     # Stop button
-    stop_btn = tk.Button(btn_frame, text="⏹", font=("Courier New", 11),
+    stop_btn = tk.Button(btn_frame, text="⏹", font=(UI_FONT, 11),
                          bg="#1a1a1a", fg="#ff4444", relief="flat",
                          activebackground="#282828", activeforeground="#ff0000",
                          cursor="hand2", command=lambda: cancel_all_downloads())
     stop_btn.pack(side="left", expand=True, fill="both")
     
     # Settings button
-    settings_btn = tk.Button(btn_frame, text="⚙", font=("Courier New", 11),
+    settings_btn = tk.Button(btn_frame, text="⚙", font=(UI_FONT, 11),
                              bg="#1a1a1a", fg="#aaaaaa", relief="flat",
                              activebackground="#282828", activeforeground="#00e5ff",
                              cursor="hand2", command=open_settings)
@@ -649,7 +675,7 @@ def show_startup_toast():
     w, h = 360, 100
     toast.geometry(f"{w}x{h}+{sw - w - 18}+{sh - h - 110}")
 
-    outer = tk.Frame(toast, bg="#00e5ff", padx=1, pady=1)
+    outer = tk.Frame(toast, bg="#FF0000", padx=1, pady=1)
     outer.pack(fill="both", expand=True)
     inner = tk.Frame(outer, bg="#1a1a1a")
     inner.pack(fill="both", expand=True)
@@ -665,19 +691,19 @@ def show_startup_toast():
     textblock.pack(side="left", fill="x", expand=True)
 
     tk.Label(textblock, text="YT Clip Watcher is running",
-             font=("Courier New", 10, "bold"), fg="#ffffff", bg="#1a1a1a",
+             font=(UI_FONT, 10, "bold"), fg="#ffffff", bg="#1a1a1a",
              anchor="w").pack(anchor="w")
     tk.Label(textblock, text="Watching clipboard for YouTube links…",
-             font=("Courier New", 8), fg="#888888", bg="#1a1a1a",
+             font=(UI_FONT, 8), fg="#888888", bg="#1a1a1a",
              anchor="w").pack(anchor="w")
     tk.Label(textblock, text="⚠️ Playlist links will be blocked!",
-             font=("Courier New", 7), fg="#ffaa00", bg="#1a1a1a",
+             font=(UI_FONT, 7), fg="#ffaa00", bg="#1a1a1a",
              anchor="w").pack(anchor="w")
 
     hint_row = tk.Frame(inner, bg="#1a1a1a")
     hint_row.pack(fill="x", padx=12, pady=(0, 6))
     tk.Label(hint_row, text="Click anywhere to dismiss",
-             font=("Courier New", 7), fg="#555555", bg="#1a1a1a",
+             font=(UI_FONT, 7), fg="#555555", bg="#1a1a1a",
              anchor="w").pack(side="left")
 
     def dismiss(e=None):
@@ -690,6 +716,7 @@ def show_startup_toast():
 def show_playlist_warning(link):
     """Show warning dialog for playlist detection"""
     warn_win = tk.Toplevel(root)
+    _apply_window_icon(warn_win)
     warn_win.title("⚠️ PLAYLIST DETECTED!")
     warn_win.geometry("500x250")
     warn_win.configure(bg="#181818")
@@ -704,14 +731,14 @@ def show_playlist_warning(link):
     header = tk.Frame(warn_win, bg="#181818")
     header.pack(fill="x", padx=20, pady=(20, 10))
     
-    warn_label = tk.Label(header, text="⚠️", font=("Courier New", 48), 
+    warn_label = tk.Label(header, text="⚠️", font=(UI_FONT, 48), 
                           fg="#ffaa00", bg="#181818")
     warn_label.pack()
     
     msg = "PLAYLIST DETECTED!\n"
     msg += "playlist links are BLOCKED by default.\n"
     
-    tk.Label(warn_win, text=msg, font=("Courier New", 9),
+    tk.Label(warn_win, text=msg, font=(UI_FONT, 9),
              fg="#ffffff", bg="#181818", justify="center").pack(pady=(0, 20))
     
     btn_frame = tk.Frame(warn_win, bg="#181818")
@@ -735,13 +762,13 @@ def show_playlist_warning(link):
         process_queue()
     
     tk.Button(btn_frame, text="📹 Download First Item Only", 
-              font=("Courier New", 9, "bold"),
+              font=(UI_FONT, 9, "bold"),
               bg="#ffaa00", fg="#000000", 
               command=download_single_from_playlist,
               relief="flat", padx=12, pady=6).pack(pady=5)
     
     tk.Button(btn_frame, text="❌ Cancel (Safe Choice)", 
-              font=("Courier New", 9),
+              font=(UI_FONT, 9),
               bg="#333333", fg="#ffffff", 
               command=cancel,
               relief="flat", padx=12, pady=6).pack(pady=5)
@@ -754,6 +781,7 @@ def show_popup(link, force_single=False):
         return
 
     popup = tk.Toplevel(root)
+    _apply_window_icon(popup)
     popup.title("YouTube Downloader")
     popup.geometry("500x240")
     popup.configure(bg="#181818")
@@ -804,27 +832,27 @@ def show_popup(link, force_single=False):
     icon_canvas = tk.Canvas(header, width=28, height=28,
                              bg="#181818", highlightthickness=0)
     icon_canvas.pack(side="left", padx=(0, 8))
-    icon_canvas.create_oval(2, 2, 26, 26, fill="#FF0000", outline="")
-    icon_canvas.create_polygon(11, 8, 11, 20, 22, 14, fill="white")
+    icon_canvas.create_rectangle(1, 5, 27, 23, fill="#FF0000", outline="")
+    icon_canvas.create_polygon(11, 9, 11, 19, 20, 14, fill="white")
 
     title_block = tk.Frame(header, bg="#181818")
     title_block.pack(side="left", fill="x", expand=True)
 
     tk.Label(title_block, text="YouTube link detected",
-             font=("Courier New", 11, "bold"),
+             font=(UI_FONT, 11, "bold"),
              fg="#ffffff", bg="#181818", anchor="w").pack(anchor="w")
     tk.Label(title_block, text=truncate_url(link),
-             font=("Courier New", 9), fg="#00e5ff",
+             font=(UI_FONT, 9), fg="#00e5ff",
              bg="#181818", anchor="w", cursor="hand2").pack(anchor="w")
     
     if is_playlist_link(link):
         tk.Label(header, text="⚠️ PLAYLIST - First item only!",
-                 font=("Courier New", 7, "bold"), fg="#ffaa00",
+                 font=(UI_FONT, 7, "bold"), fg="#ffaa00",
                  bg="#282828", padx=5, pady=2).pack(side="right", anchor="ne")
 
     if link_queue:
         tk.Label(header, text=f"+{len(link_queue)} queued",
-                 font=("Courier New", 8), fg="#aaaaaa",
+                 font=(UI_FONT, 8), fg="#aaaaaa",
                  bg="#282828", padx=5, pady=2).pack(side="right", anchor="ne", padx=(0, 5))
 
     # Info label
@@ -833,7 +861,7 @@ def show_popup(link, force_single=False):
     
     if is_playlist_link(link):
         tk.Label(info_frame, text="⚠️ Playlist detected: Only the first video will be downloaded",
-                 font=("Courier New", 8), fg="#ffaa00", bg="#181818").pack()
+                 font=(UI_FONT, 8), fg="#ffaa00", bg="#181818").pack()
     
     # Buttons
     btn_frame = tk.Frame(popup, bg="#181818")
@@ -869,16 +897,18 @@ def show_popup(link, force_single=False):
 
     # Audio button
     tk.Button(btn_frame, text="🎵  Download Audio",
-              font=("Courier New", 9, "bold"), command=download_audio_action,
+              font=(UI_FONT, 9, "bold"), command=download_audio_action,
               bg="#1db954", fg="white", activebackground="#17a349",
-              relief="flat", padx=10, pady=4, cursor="hand2",
+              activeforeground="white", borderwidth=0,
+              relief="flat", padx=10, pady=7, cursor="hand2",
               width=24).pack(pady=3)
 
     # Video button
     tk.Button(btn_frame, text="🎬  Download Video",
-              font=("Courier New", 9, "bold"), command=download_video_action,
+              font=(UI_FONT, 9, "bold"), command=download_video_action,
               bg="#FF0000", fg="white", activebackground="#CC0000",
-              relief="flat", padx=10, pady=4, cursor="hand2",
+              activeforeground="white", borderwidth=0,
+              relief="flat", padx=10, pady=7, cursor="hand2",
               width=24).pack(pady=3)
 
     # Skip and Cancel buttons row
@@ -886,19 +916,21 @@ def show_popup(link, force_single=False):
     bottom_btn_frame.pack(fill="x", padx=14, pady=(0, 8))
     
     tk.Button(bottom_btn_frame, text="✕  Skip",
-              font=("Courier New", 9), command=skip,
+              font=(UI_FONT, 9), command=skip,
               bg="#333333", fg="#bbbbbb", activebackground="#444444",
-              relief="flat", padx=10, pady=4, cursor="hand2",
+              activeforeground="white", borderwidth=0,
+              relief="flat", padx=10, pady=6, cursor="hand2",
               width=12).pack(side="left")
     
     tk.Button(bottom_btn_frame, text="⏹ Stop All Downloads",
-              font=("Courier New", 9), command=lambda: [cancel_all_downloads(), skip()],
+              font=(UI_FONT, 9), command=lambda: [cancel_all_downloads(), skip()],
               bg="#442222", fg="#ff8888", activebackground="#553333",
-              relief="flat", padx=10, pady=4, cursor="hand2",
+              activeforeground="white", borderwidth=0,
+              relief="flat", padx=10, pady=6, cursor="hand2",
               width=20).pack(side="right")
 
     countdown_label = tk.Label(bottom_btn_frame, text=f"auto-skip in {get_auto_close()}s",
-                                font=("Courier New", 8), fg="#666666", bg="#181818")
+                                font=(UI_FONT, 8), fg="#666666", bg="#181818")
     countdown_label.pack(side="right", padx=(0, 8))
 
     # Progress bar
@@ -936,6 +968,7 @@ def open_settings():
     settings_window_open = True
 
     win = tk.Toplevel(root)
+    _apply_window_icon(win)
     win.title("Settings — YT Clip Watcher")
     win.geometry("580x500")  # FIXED: was "580".jpg500 which was a typo
     win.configure(bg="#181818")
@@ -964,12 +997,12 @@ def open_settings():
     win.protocol("WM_DELETE_WINDOW", on_close)
 
     # Styles
-    label_cfg  = dict(font=("Courier New", 9), fg="#aaaaaa", bg="#181818", anchor="w")
-    entry_cfg  = dict(font=("Courier New", 9), bg="#282828", fg="#ffffff",
+    label_cfg  = dict(font=(UI_FONT, 9), fg="#aaaaaa", bg="#181818", anchor="w")
+    entry_cfg  = dict(font=(UI_FONT, 9), bg="#282828", fg="#ffffff",
                       insertbackground="white", relief="flat",
                       highlightthickness=1, highlightbackground="#444444",
                       highlightcolor="#00e5ff")
-    section_cfg = dict(font=("Courier New", 10, "bold"), fg="#00e5ff", bg="#181818")
+    section_cfg = dict(font=(UI_FONT, 10, "bold"), fg="#00e5ff", bg="#181818")
 
     pad = dict(padx=20)
 
@@ -1005,9 +1038,10 @@ def open_settings():
         if d:
             audio_out_var.set(d)
 
-    tk.Button(audio_out_row, text="Browse", font=("Courier New", 8),
-              bg="#333333", fg="#cccccc", relief="flat", padx=6, pady=4,
-              activebackground="#444444", command=browse_audio_out).pack(side="left", padx=(6, 0))
+    tk.Button(audio_out_row, text="Browse", font=(UI_FONT, 8),
+              bg="#333333", fg="#cccccc", relief="flat", padx=8, pady=4,
+              borderwidth=0, cursor="hand2",
+              activebackground="#444444", activeforeground="white", command=browse_audio_out).pack(side="left", padx=(6, 0))
 
     # Video Output directory
     tk.Label(scrollable_frame, text="Video Output folder", **label_cfg).pack(anchor="w", **pad)
@@ -1022,9 +1056,10 @@ def open_settings():
         if d:
             video_out_var.set(d)
 
-    tk.Button(video_out_row, text="Browse", font=("Courier New", 8),
-              bg="#333333", fg="#cccccc", relief="flat", padx=6, pady=4,
-              activebackground="#444444", command=browse_video_out).pack(side="left", padx=(6, 0))
+    tk.Button(video_out_row, text="Browse", font=(UI_FONT, 8),
+              bg="#333333", fg="#cccccc", relief="flat", padx=8, pady=4,
+              borderwidth=0, cursor="hand2",
+              activebackground="#444444", activeforeground="white", command=browse_video_out).pack(side="left", padx=(6, 0))
 
     # yt-dlp path
     tk.Label(scrollable_frame, text="yt-dlp executable path", **label_cfg).pack(anchor="w", **pad)
@@ -1042,9 +1077,10 @@ def open_settings():
         if f:
             ytdlp_var.set(f)
 
-    tk.Button(ytdlp_row, text="Browse", font=("Courier New", 8),
-              bg="#333333", fg="#cccccc", relief="flat", padx=6, pady=4,
-              activebackground="#444444", command=browse_ytdlp).pack(side="left", padx=(6, 0))
+    tk.Button(ytdlp_row, text="Browse", font=(UI_FONT, 8),
+              bg="#333333", fg="#cccccc", relief="flat", padx=8, pady=4,
+              borderwidth=0, cursor="hand2",
+              activebackground="#444444", activeforeground="white", command=browse_ytdlp).pack(side="left", padx=(6, 0))
 
     # Settings row
     row1 = tk.Frame(scrollable_frame, bg="#181818")
@@ -1062,7 +1098,7 @@ def open_settings():
     fmt_var = tk.StringVar(value=settings["audio_format"])
     fmt_menu = ttk.Combobox(mid, textvariable=fmt_var, width=10,
                              values=["mp3", "m4a", "opus", "flac", "wav"],
-                             state="readonly", font=("Courier New", 9))
+                             state="readonly", font=(UI_FONT, 9))
     fmt_menu.pack(anchor="w", pady=(2, 0))
 
     right = tk.Frame(row1, bg="#181818")
@@ -1071,13 +1107,13 @@ def open_settings():
     vid_fmt_var = tk.StringVar(value=settings["video_format"])
     vid_fmt_menu = ttk.Combobox(right, textvariable=vid_fmt_var, width=10,
                                  values=["mp4", "mkv", "webm", "avi", "3gp"],
-                                 state="readonly", font=("Courier New", 9))
+                                 state="readonly", font=(UI_FONT, 9))
     vid_fmt_menu.pack(anchor="w", pady=(2, 0))
     tk.Label(right, text="Video quality", **label_cfg).pack(anchor="w", pady=(6, 0))
     quality_var = tk.StringVar(value=settings.get("video_quality", "720p"))
     quality_menu = ttk.Combobox(right, textvariable=quality_var, width=10,
                                 values=["720p", "480p", "360p", "1080p", "Best"],
-                                state="readonly", font=("Courier New", 9))
+                                state="readonly", font=(UI_FONT, 9))
     quality_menu.pack(anchor="w", pady=(2, 0))
 
     # Playlist protection
@@ -1086,23 +1122,23 @@ def open_settings():
     warn_playlists_var = tk.BooleanVar(value=settings.get("warn_playlists", True))
     tk.Checkbutton(scrollable_frame, text="Warn about playlist links", 
                    variable=warn_playlists_var,
-                   font=("Courier New", 9), fg="#ffffff", bg="#181818",
+                   font=(UI_FONT, 9), fg="#ffffff", bg="#181818",
                    selectcolor="#181818").pack(anchor="w", **pad)
 
     keep_mp4_var = tk.BooleanVar(value=settings.get("keep_mp4_with_3gp", False))
     tk.Checkbutton(scrollable_frame, text="Keep the MP4 alongside the 3GP",
                    variable=keep_mp4_var,
-                   font=("Courier New", 9), fg="#ffffff", bg="#181818",
+                   font=(UI_FONT, 9), fg="#ffffff", bg="#181818",
                    selectcolor="#181818").pack(anchor="w", **pad)
     tk.Label(scrollable_frame, text="Off (default): a 3GP download deletes the mp4 after converting,\nso only the 3GP stays on disk.",
-             font=("Courier New", 7), fg="#888888", bg="#181818",
+             font=(UI_FONT, 7), fg="#888888", bg="#181818",
              justify="left").pack(anchor="w", **pad, pady=(0, 10))
     
     info_text = "⚠️ When enabled, playlist links will show a warning\n"
     info_text += "   and require confirmation before downloading\n"
     info_text += "   (Only first video will be downloaded if confirmed)"
     tk.Label(scrollable_frame, text=info_text, 
-             font=("Courier New", 7), fg="#888888", bg="#181818",
+             font=(UI_FONT, 7), fg="#888888", bg="#181818",
              justify="left").pack(anchor="w", **pad, pady=(0, 10))
 
     # Save button
@@ -1128,9 +1164,10 @@ def open_settings():
     btn_frame = tk.Frame(scrollable_frame, bg="#181818")
     btn_frame.pack(fill="x", **pad, pady=(10, 20))
     tk.Button(btn_frame, text="✓  Save settings",
-              font=("Courier New", 9, "bold"),
+              font=(UI_FONT, 9, "bold"),
               bg="#1db954", fg="white", activebackground="#17a349",
-              relief="flat", padx=12, pady=6,
+              activeforeground="white", borderwidth=0,
+              relief="flat", padx=16, pady=8,
               cursor="hand2", command=save).pack(anchor="e")
 
 # ============================================
@@ -1138,10 +1175,17 @@ def open_settings():
 # ============================================
 
 def make_tray_image():
+    png = _asset_path("icon.png")
+    if png:
+        try:
+            return Image.open(png).convert("RGBA").resize((64, 64))
+        except Exception:
+            pass
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.ellipse([4, 4, 60, 60], fill="#FF0000")
-    d.polygon([(24, 18), (24, 46), (48, 32)], fill="white")
+    d.rounded_rectangle([2, 2, 62, 62], radius=14, fill="#181818")
+    d.rounded_rectangle([10, 18, 54, 46], radius=8, fill="#FF0000")
+    d.polygon([(27, 25), (27, 39), (41, 32)], fill="white")
     return img
 
 def run_tray():
@@ -1184,6 +1228,7 @@ def clipboard_watcher():
 # ============================================
 
 root = tk.Tk()
+_apply_window_icon(root)
 root.withdraw()
 
 # Start UI components
@@ -1210,11 +1255,11 @@ else:
     dot.pack(side="left", padx=(8, 4))
     dot.create_oval(1, 1, 9, 9, fill="#1db954", outline="")
     tk.Label(row, text="YT Watcher active",
-             font=("Courier New", 8), fg="#aaaaaa", bg="#181818").pack(side="left")
-    tk.Button(row, text="⏹", font=("Courier New", 8),
+             font=(UI_FONT, 8), fg="#aaaaaa", bg="#181818").pack(side="left")
+    tk.Button(row, text="⏹", font=(UI_FONT, 8),
               bg="#442222", fg="#ff8888", relief="flat",
               command=cancel_all_downloads).pack(side="left", padx=2)
-    tk.Button(row, text="⚙", font=("Courier New", 8),
+    tk.Button(row, text="⚙", font=(UI_FONT, 8),
               bg="#181818", fg="#aaaaaa", relief="flat",
               command=open_settings).pack(side="left", padx=2)
 

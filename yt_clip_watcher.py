@@ -1,15 +1,18 @@
 # ============================================
-# YT CLIP WATCHER - LINUX PORT
+# YT CLIP WATCHER - CROSS PLATFORM
+# cross platform youtube downloader: just copy the link and wait
 # ============================================
-# Ported from the Windows build (deepseek_python_ef1.py, 2026-11-26).
-# Same app, same behaviour; Linux differences only:
-#   - settings live in ~/.config/yt-clip-watcher/settings.json
+# Windows and Linux, one file.
+#   - settings: %APPDATA%\YT Clip Watcher\settings.json on Windows,
+#     ~/.config/yt-clip-watcher/settings.json on Linux
 #   - downloads default to ~/Music/YT Clip Watcher/Audio and
 #     ~/Videos/YT Clip Watcher/Video
-#   - yt-dlp is the system one (~/.local/bin/yt-dlp, 2026.11.23),
-#     ffmpeg is the system one (/usr/bin/ffmpeg)
-#   - clipboard via pyperclip + xclip, tray via pystray (Xfce/AppIndicator)
-# No frozen/PyInstaller build on Linux: run it straight with python3.
+#   - Windows installer bundles yt-dlp.exe + ffmpeg.exe next to the exe
+#     (resolved via sys._MEIPASS when frozen); Linux uses system yt-dlp
+#     (~/.local/bin/yt-dlp) and ffmpeg
+#   - clipboard via pyperclip, tray via pystray
+# Linux: run straight with python3 (run.sh). Windows: installer, or
+# python yt_clip_watcher.py (run.bat).
 # ============================================
 
 import shutil
@@ -40,12 +43,21 @@ except ImportError:
 # PATHS AND SETTINGS
 # ============================================
 
-# Linux port: no frozen build, no APPDATA. Settings live under
-# ~/.config/yt-clip-watcher (XDG), downloads under ~/Music and ~/Videos.
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-_bundle_dir = BASE_DIR
-_config_dir = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-_config_dir = os.path.join(_config_dir, "yt-clip-watcher")
+IS_WINDOWS = sys.platform == "win32"
+# Frozen (PyInstaller): helpers ship in sys._MEIPASS / next to the exe.
+if getattr(sys, "frozen", False):
+    BASE_DIR = os.path.dirname(os.path.abspath(sys.executable))
+    _bundle_dir = getattr(sys, "_MEIPASS", BASE_DIR)
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    _bundle_dir = BASE_DIR
+if IS_WINDOWS:
+    _config_dir = os.path.join(
+        os.environ.get("APPDATA") or os.path.expanduser("~"), "YT Clip Watcher")
+else:
+    _config_dir = os.environ.get("XDG_CONFIG_HOME") or os.path.join(
+        os.path.expanduser("~"), ".config")
+    _config_dir = os.path.join(_config_dir, "yt-clip-watcher")
 os.makedirs(_config_dir, exist_ok=True)
 SETTINGS_FILE = os.path.join(_config_dir, "settings.json")
 _home = os.path.expanduser("~")
@@ -134,6 +146,14 @@ def _permanent_reason(stderr_text):
 job_stats_lock = threading.Lock()
 
 def _notify(title, body):
+    if IS_WINDOWS:
+        # pystray balloon/toast; notify-send does not exist here.
+        try:
+            if _tray_icon is not None:
+                _tray_icon.notify(body, title)
+        except Exception:
+            pass
+        return
     ns = shutil.which("notify-send")
     if ns:
         try:
@@ -142,6 +162,7 @@ def _notify(title, body):
         except Exception:
             pass
 settings_window_open = False
+_tray_icon = None  # set by run_tray(); used for Windows notifications
 root = None  # Will be initialized later
 
 # ============================================
@@ -152,9 +173,15 @@ def truncate_url(url, max_len=55):
     return url if len(url) <= max_len else url[:max_len - 3] + "..."
 
 def _bundled(name):
-    """Path to a helper exe shipped inside the app bundle, or None."""
-    p = os.path.join(_bundle_dir, name)
-    return p if os.path.exists(p) else None
+    """Path to a helper shipped inside the app bundle, or None.
+    Checks the PyInstaller bundle dir and the exe's own folder."""
+    names = [name + ".exe", name] if IS_WINDOWS else [name]
+    for d in (_bundle_dir, BASE_DIR):
+        for n in names:
+            p = os.path.join(d, n)
+            if os.path.exists(p):
+                return p
+    return None
 
 def get_ytdlp():
     # A path the user picked in Settings wins if it exists.
@@ -170,18 +197,28 @@ def get_ytdlp():
     # Launched over SSH / from a bare session, PATH may lack ~/.local/bin
     # where yt-dlp lives; every download then fails "not found"
     # (2026-12-18, whole queue lost). Check the known location directly.
-    local = os.path.join(os.path.expanduser("~"), ".local", "bin", "yt-dlp")
-    if os.path.exists(local):
-        return local
+    if not IS_WINDOWS:
+        local = os.path.join(os.path.expanduser("~"), ".local", "bin", "yt-dlp")
+        if os.path.exists(local):
+            return local
     return configured
 
 def get_node():
     """Node binary for yt-dlp's JS challenge solver, or None.
     Without a JS runtime YouTube extraction degrades and downloads
     die with HTTP 403 (2026-12-18: several per batch)."""
+    bundled = _bundled("node")
+    if bundled:
+        return bundled
     found = shutil.which("node")
     if found:
         return found
+    if IS_WINDOWS:
+        for cand in (os.path.join(os.environ.get("ProgramFiles", ""), "nodejs", "node.exe"),
+                     os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "nodejs", "node.exe")):
+            if cand and os.path.exists(cand):
+                return cand
+        return None
     candidates = sorted(glob.glob(os.path.join(
         os.path.expanduser("~"), ".local", "node-*", "bin", "node")))
     return candidates[-1] if candidates else None
@@ -1124,8 +1161,10 @@ def run_tray():
         pystray.MenuItem("Stop All Downloads", lambda i, i2: cancel_all_downloads()),
         pystray.MenuItem("Quit", on_quit),
     )
+    global _tray_icon
     icon = pystray.Icon("yt_clip_watcher", make_tray_image(),
                         "YT Clip Watcher", menu)
+    _tray_icon = icon
     icon.run()
 
 def clipboard_watcher():

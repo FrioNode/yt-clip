@@ -1,0 +1,30 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Build from repo root (WiX v5): wix build installer\YT-Clip-Watcher.wxs -arch x64 -o YT-Clip-Watcher.msi -->
+  <Package Name="YT Clip Watcher" Manufacturer="Benson"
+           Version="1.1.0" UpgradeCode="8F3A2C41-6B7D-4E9A-9C1F-2D5E7A0B4C6D"
+           Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of YT Clip Watcher is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="YT Clip Watcher" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppMenuFolder" Name="YT Clip Watcher">
+        <Component Id="StartMenuShortcut">
+          <Shortcut Id="AppShortcut" Name="YT Clip Watcher"
+                    Target="[INSTALLFOLDER]YT-Clip-Watcher.exe"
+                    WorkingDirectory="INSTALLFOLDER" />
+          <RegistryValue Root="HKCU" Key="Software\YT Clip Watcher"
+                         Name="installed" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="dist\YT-Clip-Watcher\**" />
+    </ComponentGroup>
+    <Feature Id="Main" Title="YT Clip Watcher" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Package>
+</Wix>

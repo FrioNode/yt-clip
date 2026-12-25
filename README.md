@@ -1,66 +1,71 @@
-# YT Clip Watcher — Linux port
+# YT Clip Watcher
 
-Benson's clipboard → YouTube downloader, ported from the Windows build
-(`deepseek_python_ef1.py`, built 2026-11-26 on the Win11 VM). Same app,
-same behaviour: copy a YouTube link, a popup asks Audio or Video, it
-downloads with yt-dlp (+ ffmpeg for video merging). Playlist links are
-blocked by default.
+cross platform youtube downloader: just copy the link and wait
 
-## Run it
+Copy a YouTube link anywhere. A popup asks **Audio** or **Video**, and it
+downloads with yt-dlp (+ ffmpeg for video merging / 3GP conversion).
+Approved downloads queue up and run 2 at a time; failures retry, and
+links that need sign-in (bot wall, age gate, members-only, private) are
+dropped immediately with a notification instead of retrying forever.
+Playlist links warn first. Manual-start only — no autostart.
 
-Click **YT Clip Watcher** in the app menu, or from a terminal:
+## Install — Windows
 
-```sh
-~/x/yt-clip-watcher/run.sh
+**Installer (recommended):** run `YT-Clip-Watcher-Setup.exe` or
+`YT-Clip-Watcher.msi`. It installs to `C:\Program Files\YT Clip Watcher`
+with a Start Menu shortcut and an uninstaller. yt-dlp and ffmpeg are
+bundled — nothing else to install. Launch it from the Start Menu, then
+copy a YouTube link.
+
+**From source:** install Python 3.12+ and yt-dlp + ffmpeg on PATH, then:
+
+```bat
+pip install pyperclip pillow pystray
+run.bat
 ```
 
-No autostart: start it by hand when you want it, same as the other
-utilities on this machine (CopyQ, Flameshot, Telegram are the exceptions).
+Settings: `%APPDATA%\YT Clip Watcher\settings.json`
+Downloads default to `Music\YT Clip Watcher\Audio` and
+`Videos\YT Clip Watcher\Video` in your user folder.
 
-## Where things live
-
-- App: `~/x/yt-clip-watcher/` (this repo)
-- Settings: `~/.config/yt-clip-watcher/settings.json`
-  (created on first run; edit folders/formats in the app's Settings ⚙)
-- Audio downloads: `~/Music/YT Clip Watcher/Audio/`
-- Video downloads: `~/Videos/YT Clip Watcher/Video/`
-- yt-dlp: `~/.local/bin/yt-dlp` (2026.11.23 — old versions get HTTP 403
-  from YouTube, keep this one current: `yt-dlp -U`)
-- ffmpeg: system `/usr/bin/ffmpeg`
-
-## Dependencies (Debian 13, all via apt)
+## Install — Linux
 
 ```sh
 sudo apt install python3-tk ffmpeg xclip \
     python3-pyperclip python3-pil python3-pystray python3-xlib
+# yt-dlp binary (keep current, old versions get HTTP 403 from YouTube):
+mkdir -p ~/.local/bin
+curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \
+    -o ~/.local/bin/yt-dlp && chmod +x ~/.local/bin/yt-dlp
+./run.sh
 ```
 
-Plus the yt-dlp binary above. No PyInstaller / frozen build on Linux —
-plain Python, so a fix is just editing `yt_clip_watcher.py` and
-relaunching. Tray icon needs the Xfce panel's AppIndicator support
-(`libayatana-appindicator3`, already installed); if the tray ever fails,
-the app still runs — it falls back to a small on-screen indicator window.
+No frozen build on Linux — plain Python, a fix is editing
+`yt_clip_watcher.py` and relaunching. `run.sh` forces the console
+display, guards against duplicate instances, retries early crashes,
+and logs to `~/.cache/ytclip.log`.
+
+Settings: `~/.config/yt-clip-watcher/settings.json`
+Downloads default to `~/Music/YT Clip Watcher/Audio/` and
+`~/Videos/YT Clip Watcher/Video/`.
 
 ## 3GP video type (older feature phones)
 
-Video format in Settings now offers **3gp**. YouTube serves no 3gp
-streams, so picking it downloads the video as mp4 first, then converts
-it automatically with ffmpeg to a `.3gp`: 176x144, H.263 video,
-AAC audio. That plays on old feature phones and on newer phones too.
-The mp4 is deleted after the conversion, so only the 3gp stays on disk
-(a cyber customer comes once — no need to keep two versions of the
-same video). If you ever want both, tick "Keep the MP4 alongside the
-3GP" in Settings.
+Video format in Settings offers **3gp**. YouTube serves no 3gp streams,
+so it downloads mp4 first, then converts with ffmpeg to `.3gp`
+(176x144, H.263 video, AAC audio). The mp4 is deleted after conversion
+unless "Keep the MP4 alongside the 3GP" is ticked in Settings.
 
-One limit: this machine's ffmpeg has no AMR audio encoder (decoder
-only), so the 3gp uses AAC, not AMR. The very oldest AMR-only phones
-would need a different ffmpeg build.
+## Building the Windows installers
 
-The one-shot watcher script `/home/frio/3gp-watch.sh` from Dec 6 is
-superseded by this — no need to run it anymore.
+On Windows with Python 3.12, PyInstaller, Inno Setup 6 and WiX:
 
-## Windows version
+```bat
+pip install pyinstaller pyperclip pillow pystray
+pyinstaller --onedir --noconsole --noconfirm --name YT-Clip-Watcher ^
+    --add-binary yt-dlp.exe;. --add-binary ffmpeg.exe;. yt_clip_watcher.py
+ISCC installer\YT-Clip-Watcher.iss
+wix build installer\YT-Clip-Watcher.wxs -o YT-Clip-Watcher.msi
+```
 
-Untouched, still on the Win11 VM at
-`C:\Program Files\YT Clip Watcher\`. This Linux port is a separate copy;
-changes here don't affect it.
+(yt-dlp.exe and ffmpeg.exe sit next to the script before building.)

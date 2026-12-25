@@ -32,7 +32,11 @@ Downloads default to `Music\YTClipWatcher\Audio` and
 
 ## Install — Linux
 
+No binary — plain Python from a clone of this repo:
+
 ```sh
+git clone https://github.com/FrioNode/yt-clip.git
+cd yt-clip
 sudo apt install python3-tk ffmpeg xclip \
     python3-pyperclip python3-pil python3-pystray python3-xlib
 # yt-dlp binary (keep current, old versions get HTTP 403 from YouTube):

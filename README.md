@@ -18,10 +18,12 @@ It installs to `C:\Program Files\YTClipWatcher` with a Start Menu
 shortcut and an uninstaller. yt-dlp and ffmpeg are bundled — nothing
 else to install. Launch it from the Start Menu, then copy a YouTube link.
 
-**Alternative — from source:** install Python 3.12+ and yt-dlp + ffmpeg
-on PATH, then:
+**Alternative — from source:** install Python 3.12+, Git, and yt-dlp +
+ffmpeg on PATH, then clone this repo and run it:
 
 ```bat
+git clone https://github.com/FrioNode/yt-clip.git
+cd yt-clip
 pip install pyperclip pillow pystray
 run.bat
 ```
@@ -64,7 +66,9 @@ unless "Keep the MP4 alongside the 3GP" is ticked in Settings.
 
 ## Building the Windows installers (alternative method)
 
-On Windows with Python 3.12, PyInstaller, Inno Setup 6 and WiX:
+Clone the repo first (`git clone https://github.com/FrioNode/yt-clip.git`,
+then `cd yt-clip`). On Windows with Python 3.12, PyInstaller, Inno
+Setup 6 and WiX:
 
 ```bat
 pip install pyinstaller pyperclip pillow pystray

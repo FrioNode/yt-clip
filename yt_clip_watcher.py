@@ -163,6 +163,69 @@ def _notify(title, body):
                            capture_output=True, timeout=10)
         except Exception:
             pass
+
+_failure_popup_count = 0
+
+def show_failure_popup(link, reason):
+    """Visible popup for a dropped/failed download (Benson 2027-01-02).
+
+    notify-send alone was silence in practice: sign-in/bot-check drops
+    vanished with no sign anything happened. This dialog stays until
+    dismissed, is not modal, and never blocks the download queue.
+    Must run on the Tk main thread (call via root.after from workers).
+    """
+    global _failure_popup_count
+    if root is None:
+        return
+    try:
+        win = tk.Toplevel(root)
+    except Exception:
+        return
+    _apply_window_icon(win)
+    sign_in = "sign-in" in reason
+    win.title("ytclip: sign-in required" if sign_in else "ytclip: download failed")
+    win.configure(bg="#181818")
+    win.attributes("-topmost", True)
+    win.resizable(False, False)
+    w, h = 480, 210
+    _failure_popup_count += 1
+    offset = ((_failure_popup_count - 1) % 5) * 28
+    win.update_idletasks()
+    x = (win.winfo_screenwidth() // 2) - (w // 2) + offset
+    y = (win.winfo_screenheight() // 2) - (h // 2) + offset
+    win.geometry(f"{w}x{h}+{x}+{y}")
+
+    heading = ("\u26a0 Sign-in required \u2014 download skipped" if sign_in
+               else "\u26a0 Download failed \u2014 skipped")
+    tk.Label(win, text=heading, font=(UI_FONT, 12, "bold"),
+             fg="#ffaa00", bg="#181818").pack(padx=20, pady=(18, 8), anchor="w")
+    detail = ("YouTube wants a signed-in session for this link "
+              "(bot-check / age gate). ytclip has no cookies, so it "
+              "cannot download it." if sign_in else
+              f"Reason: {reason}. The link was skipped.")
+    tk.Label(win, text=detail, font=(UI_FONT, 9), fg="#cccccc",
+             bg="#181818", wraplength=w - 40, justify="left").pack(
+                 padx=20, anchor="w")
+    link_box = tk.Entry(win, font=(UI_FONT, 8), bg="#222222",
+                        fg="#88ccff", relief="flat")
+    link_box.insert(0, link)
+    link_box.configure(state="readonly")
+    link_box.pack(fill="x", padx=20, pady=(12, 14))
+    tk.Button(win, text="OK", font=(UI_FONT, 10, "bold"), bg="#ffaa00",
+              fg="#000000", relief="flat", padx=28, pady=6,
+              command=win.destroy).pack()
+    win.lift()
+    win.focus_force()
+
+def _failure_popup_async(link, reason):
+    """Schedule the popup on the Tk thread from a download worker."""
+    if root is None:
+        return
+    try:
+        root.after(0, lambda l=link, r=reason: show_failure_popup(l, r))
+    except Exception:
+        pass
+
 settings_window_open = False
 _tray_icon = None  # set by run_tray(); used for Windows notifications
 root = None  # Will be initialized later
@@ -537,6 +600,7 @@ def _download_worker():
                 job_stats["failed"] += 1
             print(f"DROPPED: {link} ({reason})")
             _notify(f"ytclip dropped: {reason}", link)
+            _failure_popup_async(link, reason)
         elif result == "retry" and attempt < 2:
             delay = 20 if attempt == 0 else 60
             print(f"Retrying in {delay}s (attempt {attempt + 2}/3): {link}")
@@ -555,6 +619,7 @@ def _download_worker():
                 job_stats["failed"] += 1
             print(f"FAILED: {link}")
             _notify("ytclip download failed", link)
+            _failure_popup_async(link, "failed after retries")
         download_queue.task_done()
         with job_stats_lock:
             idle = job_stats["active"] == 0 and job_stats["queued"] == 0

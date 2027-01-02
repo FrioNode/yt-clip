@@ -970,7 +970,7 @@ def open_settings():
     win = tk.Toplevel(root)
     _apply_window_icon(win)
     win.title("Settings — YT Clip Watcher")
-    win.geometry("580x500")  # FIXED: was "580".jpg500 which was a typo
+    win.geometry("600x540")
     win.configure(bg="#181818")
     win.resizable(False, False)
     win.attributes("-topmost", True)
@@ -1009,21 +1009,9 @@ def open_settings():
     # Title
     tk.Label(win, text="⚙  Settings", **section_cfg).pack(anchor="w", padx=20, pady=(16, 10))
 
-    # Scrollable frame
-    canvas = tk.Canvas(win, bg="#181818", highlightthickness=0)
-    scrollbar = ttk.Scrollbar(win, orient="vertical", command=canvas.yview)
-    scrollable_frame = tk.Frame(canvas, bg="#181818")
-    
-    scrollable_frame.bind(
-        "<Configure>",
-        lambda e: canvas.configure(scrollregion=canvas.bbox("all"))
-    )
-    
-    canvas.create_window((0, 0), window=scrollable_frame, anchor="nw")
-    canvas.configure(yscrollcommand=scrollbar.set)
-    
-    canvas.pack(side="left", fill="both", expand=True)
-    scrollbar.pack(side="right", fill="y")
+    # No scrolling: the settings are few, the window is sized to fit them all
+    scrollable_frame = tk.Frame(win, bg="#181818")
+    scrollable_frame.pack(fill="both", expand=True)
 
     # Audio Output directory
     tk.Label(scrollable_frame, text="Audio Output folder", **label_cfg).pack(anchor="w", **pad)
@@ -1116,8 +1104,17 @@ def open_settings():
                                 state="readonly", font=(UI_FONT, 9))
     quality_menu.pack(anchor="w", pady=(2, 0))
 
-    # Playlist protection
-    tk.Label(scrollable_frame, text="Playlist Protection", **section_cfg).pack(anchor="w", **pad, pady=(10, 5))
+    # Playlist protection, with Save beside it so it is always in view
+    playlist_row = tk.Frame(scrollable_frame, bg="#181818")
+    playlist_row.pack(fill="x", **pad, pady=(10, 5))
+    tk.Label(playlist_row, text="Playlist Protection", **section_cfg).pack(side="left")
+    save_btn = tk.Button(playlist_row, text="✓  Save settings",
+              font=(UI_FONT, 9, "bold"),
+              bg="#1db954", fg="white", activebackground="#17a349",
+              activeforeground="white", borderwidth=0,
+              relief="flat", padx=16, pady=8,
+              cursor="hand2", command=lambda: save())
+    save_btn.pack(side="right")
     
     warn_playlists_var = tk.BooleanVar(value=settings.get("warn_playlists", True))
     tk.Checkbutton(scrollable_frame, text="Warn about playlist links", 
@@ -1161,14 +1158,6 @@ def open_settings():
         save_settings(settings)
         on_close()
 
-    btn_frame = tk.Frame(scrollable_frame, bg="#181818")
-    btn_frame.pack(fill="x", **pad, pady=(10, 20))
-    tk.Button(btn_frame, text="✓  Save settings",
-              font=(UI_FONT, 9, "bold"),
-              bg="#1db954", fg="white", activebackground="#17a349",
-              activeforeground="white", borderwidth=0,
-              relief="flat", padx=16, pady=8,
-              cursor="hand2", command=save).pack(anchor="e")
 
 # ============================================
 # TRAY ICON AND CLIPBOARD WATCHER

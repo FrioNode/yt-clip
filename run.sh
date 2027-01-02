@@ -1,17 +1,23 @@
 #!/bin/sh
-# Launch YT Clip Watcher on the console display (:0), always.
+# Launch YT Clip Watcher on the active desktop session display.
 # Manual-start only (Benson, 2026-12-23): no autostart.
 # Repairs 2026-12-25: launcher died silently (Gtk theme assertion abort,
 # no log, duplicate instances). Now: session env taken from xfce4-session,
 # single-instance guard, retry on early crash, log kept.
-export DISPLAY=:0
+# Repair 2027-01-02: DISPLAY was hardcoded :0; when Benson is on RDP (:10)
+# and :0 is only the LightDM greeter, restart crashed with X authorization
+# error. Take DISPLAY/DBUS from xfce4-session, fall back to :0.
 export XAUTHORITY="$HOME/.Xauthority"
+DISPLAY=""
+DBUS_SESSION_BUS_ADDRESS=""
 for pid in $(pgrep -u "$USER" xfce4-session 2>/dev/null); do
     env_file="/proc/$pid/environ"
     [ -r "$env_file" ] || continue
+    DISPLAY=$(tr '\0' '\n' < "$env_file" | grep '^DISPLAY=' | cut -d= -f2-)
     DBUS_SESSION_BUS_ADDRESS=$(tr '\0' '\n' < "$env_file" | grep '^DBUS_SESSION_BUS_ADDRESS=' | cut -d= -f2-)
-    [ -n "$DBUS_SESSION_BUS_ADDRESS" ] && break
+    [ -n "$DISPLAY" ] && break
 done
+export DISPLAY="${DISPLAY:-:0}"
 export DBUS_SESSION_BUS_ADDRESS
 cd "$(dirname "$0")" || exit 1
 # Single instance: a second launch does nothing.
